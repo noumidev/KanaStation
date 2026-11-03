@@ -1661,7 +1661,12 @@ static Vertex fetch_vertex(u32 addr) {
 
             vertex.x = (f32)(i16)read<u16>(addr + 0) / get_scale_factor<sizeof(u16)>();
             vertex.y = (f32)(i16)read<u16>(addr + 2) / get_scale_factor<sizeof(u16)>();
-            vertex.z = (f32)(i16)read<u16>(addr + 4) / get_scale_factor<sizeof(u16)>();
+
+            if (through_mode) {
+                vertex.z = (f32)read<u16>(addr + 4) / get_scale_factor<sizeof(u16)>();
+            } else {
+                vertex.z = (f32)(i16)read<u16>(addr + 4) / get_scale_factor<sizeof(u16)>();
+            }
             break;
         case ModcoordType::MODCOORD_TYPE_F32:
             addr = align_up(addr, 4);
@@ -2415,7 +2420,7 @@ static void draw_rectangle(const Vertex a, const Vertex b) {
         vertex_color = ctx.lighting.model_colors[ModelColor::MODEL_COLOR_AMBIENT];
     }
 
-    const u16 z = (u16)b.z;
+    const u16 z = (u16)std::clamp<f32>(b.z, 0.0F, 65535.0F);
             
     if (!depth_range_test(z)) {
         return;
