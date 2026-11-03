@@ -7,6 +7,7 @@
 
 #include <core/hw/syscon.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdlib>
@@ -88,6 +89,13 @@ enum SysconCommand {
     SYSCON_COMMAND_CTRL_LEPTON_POWER             = 0x4B,
     SYSCON_COMMAND_CTRL_MS_POWER                 = 0x4C,
     SYSCON_COMMAND_CTRL_WLAN_POWER               = 0x4D,
+    SYSCON_COMMAND_BATTERY_GET_STATUS_CAP        = 0x61,
+    SYSCON_COMMAND_BATTERY_GET_TEMP              = 0x62,
+    SYSCON_COMMAND_BATTERY_GET_VOLT              = 0x63,
+    SYSCON_COMMAND_BATTERY_GET_ELEC              = 0x64,
+    SYSCON_COMMAND_BATTERY_GET_FULL_CAP          = 0x67,
+    SYSCON_COMMAND_BATTERY_GET_CYCLE             = 0x6B,
+    SYSCON_COMMAND_BATTERY_READ_EEPROM           = 0x74,
 };
 
 enum BufferIndex {
@@ -116,6 +124,9 @@ static struct {
     const char* baryon_timestamp;
 
     bool service_mode;
+    bool battery_inserted;
+
+    u32 charge_level;
 } ctx;
 
 static std::shared_ptr<spdlog::logger> logger;
@@ -234,6 +245,10 @@ static void common_read(const u8 command) {
 
             // What is this? Bit 1 seems to indicate that a battery is present
             data = 0xC0;
+
+            if (ctx.battery_inserted) {
+                data |= 2;
+            }
             break;
         case SysconCommand::SYSCON_COMMAND_GET_WAKE_UP_FACTOR:
             logger->debug("GET_WAKE_UP_FACTOR");
@@ -257,6 +272,42 @@ static void common_read(const u8 command) {
 
             // I don't yet know what this is. This appears to return the power status
             // for certain peripherals, but I dunno why SYSCON has access to this
+            data = 0;
+            break;
+        case SysconCommand::SYSCON_COMMAND_BATTERY_GET_STATUS_CAP:
+            logger->debug("BATTERY_GET_STATUS_CAP");
+
+            // Formula taken from JPCSP, unsure what this means
+            data = (ctx.charge_level * 0x10000) / 16 + 0x800;
+            break;
+        case SysconCommand::SYSCON_COMMAND_BATTERY_GET_TEMP:
+            logger->debug("BATTERY_GET_TEMP");
+
+            // Current temperature in degrees Celsius
+            data = 20;
+            break;
+        case SysconCommand::SYSCON_COMMAND_BATTERY_GET_VOLT:
+            logger->debug("BATTERY_GET_VOLT");
+
+            // Max voltage in mV
+            data = 3888;
+            break;
+        case SysconCommand::SYSCON_COMMAND_BATTERY_GET_ELEC:
+            logger->debug("BATTERY_GET_ELEC");
+
+            // Possibly current voltage minus max voltage (in mV)?
+            data = -212;
+            break;
+        case SysconCommand::SYSCON_COMMAND_BATTERY_GET_FULL_CAP:
+            logger->debug("BATTERY_GET_FULL_CAP");
+
+            // Max capacity in mAh
+            data = 1790;
+            break;
+        case SysconCommand::SYSCON_COMMAND_BATTERY_GET_CYCLE:
+            logger->debug("BATTERY_GET_CYCLE");
+
+            // Battery cycles
             data = 0;
             break;
         default:
@@ -513,7 +564,18 @@ static void start_command() {
         case SysconCommand::SYSCON_COMMAND_GET_POMMEL_VERSION:
         case SysconCommand::SYSCON_COMMAND_GET_POLESTAR_VERSION:
         case SysconCommand::SYSCON_COMMAND_GET_POWER_STATUS:
+        case SysconCommand::SYSCON_COMMAND_BATTERY_GET_STATUS_CAP:
+        case SysconCommand::SYSCON_COMMAND_BATTERY_GET_TEMP:
+        case SysconCommand::SYSCON_COMMAND_BATTERY_GET_VOLT:
+        case SysconCommand::SYSCON_COMMAND_BATTERY_GET_ELEC:
+        case SysconCommand::SYSCON_COMMAND_BATTERY_GET_FULL_CAP:
+        case SysconCommand::SYSCON_COMMAND_BATTERY_GET_CYCLE:
             common_read(command);
+            break;
+        case SysconCommand::SYSCON_COMMAND_BATTERY_READ_EEPROM:
+            logger->warn("Unimplemented BATTERY_READ_EEPROM");
+
+            write_transmit_data(nullptr, 0);
             break;
         default:
             logger->error("Unimplemented command {:02X} (size: {})", command, size);
@@ -549,6 +611,9 @@ void initialize(const Configuration config) {
     ctx.baryon_timestamp = BARYON_TIMESTAMPS[config.mobo_type];
 
     ctx.service_mode = config.service_mode;
+    ctx.battery_inserted = config.battery_inserted;
+
+    ctx.charge_level = std::clamp<u32>(config.charge_level, 0, 100);
 
     logger->info(
         "BARYON version: {:08X}, BARYON timestamp: {}, POMMEL version: {:03X}",

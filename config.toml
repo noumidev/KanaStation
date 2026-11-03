@@ -11,6 +11,10 @@ service_mode = false
 # Can cause flashing visuals and crunchy audio when sceMpeg is being used!!!
 dmacplus = false
 
+[battery]
+inserted = true
+charge_level = 80
+
 [ge]
 # Enables spline rendering
 splines = false

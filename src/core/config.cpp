@@ -5,6 +5,7 @@
 
 /* core/config.cpp - Emulator configuration */
 
+#include <algorithm>
 #include <string>
 
 #define TOML_EXCEPTIONS 0
@@ -50,6 +51,9 @@ Configuration parse_args() {
         }
 
         config.service_mode = table.at_path("core.service_mode").value_or<bool>(false);
+
+        config.battery_inserted = table.at_path("battery.inserted").value_or<bool>(false);
+        config.charge_level = std::clamp<i32>(table.at_path("battery.charge_level").value_or<common::i32>(50), 0, 100);
 
         // DMACplus hacks
         config.dmacplus_hacks = table.at_path("hacks.dmacplus").value_or<bool>(false);

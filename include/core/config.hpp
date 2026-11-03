@@ -24,6 +24,9 @@ struct Configuration {
     // Enables service mode
     bool service_mode;
 
+    bool battery_inserted;
+    common::u32 charge_level;
+
     // Needed to "circumvent" sceMpeg issues
     bool dmacplus_hacks;
 
